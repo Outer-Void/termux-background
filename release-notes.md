@@ -1,4 +1,10 @@
-# Termux Background 1.1.0 development build
+# Termux Background 1.2.0 development build
+
+New in 1.2.0: a native renderer for Termux itself. The CLI has `--backend auto` and `--backend native`, and reports
+whether Termux drew the image instead of only that files were written. The app uses `auto`. Termux Monet stays
+supported as an option. The renderer is a separate GPLv3 patch to Termux (see README); it has not run on a device.
+
+The rest of these notes describe 1.1.0.
 
 The Android companion now invokes the Termux-owned CLI through the supported
 RUN_COMMAND interface, transfers validated images through bounded stdin, and

@@ -2,7 +2,7 @@
 
 The companion sends an explicit `com.termux.RUN_COMMAND` intent to
 `com.termux/com.termux.app.RunCommandService`. The executable is always
-`/data/data/com.termux/files/usr/bin/termux-background`. Native code adds the fixed `--backend monet` prefix and maps APPLY,
+`/data/data/com.termux/files/usr/bin/termux-background`. Native code adds the fixed `--backend auto` prefix and maps APPLY,
 RESET, STATUS, PROBE and RELOAD to literal argument arrays. It never invokes a
 shell interpreter, accepts an executable/path from JavaScript, or constructs a
 shell command. Termux owns every configuration write.
@@ -11,7 +11,7 @@ Requires Termux >= 0.109, initialized by opening it at least once, the runtime
 `com.termux.permission.RUN_COMMAND` grant, and a user-configured
 `allow-external-apps=true` in Termux properties. This permission allows execution
 with Termux's privileges; grant it only to trusted apps. Termux:API adds no
-needed transport capability and is not required. Termux Monet must retain the official package/service/API.
+needed transport capability and is not required. The Termux build must keep the official package, service and API.
 
 References reviewed on 2026-10-21:
 
@@ -76,9 +76,27 @@ decoding/transfer is checked when Apply runs.
 
 ## Rendering backend and qualification
 
-Upstream Termux does not implement this project's legacy background properties.
-The companion therefore always requests the explicit `--backend monet` CLI
-backend. Existing legacy CLI calls retain their behavior for compatible forks.
+Official Termux (reviewed at v0.118.3, commit `5b657c6a`) offers no extension point: plugins add styling files,
+commands and widgets, and no property or intent reaches drawing. Its renderer does leave cells with the default
+background unpainted, and `TermuxTerminalSessionClient.updateBackgroundColor()` sets the color behind them. The
+native patch replaces that one call with a class that draws the image there, so the renderer itself is unchanged.
+
+The app always requests `--backend auto`. Native and Monet share the image path, the overlay property and the
+ownership marker `.termux-background-monet` (the name predates the native renderer). Legacy CLI calls without
+`--backend` keep their behavior.
+
+The native renderer writes `~/.termux/background/renderer-status` after it handles the image:
+
+```
+TBG_RENDERER=1
+VERSION=<Termux version that drew it>
+STATE=shown|none|failed
+IMAGE=<modified time in ms>:<size>
+```
+
+The CLI trusts it only when `VERSION` equals `$TERMUX_VERSION` and `IMAGE` matches the current file. It prints
+`RENDERER=native|unconfirmed` and `RENDERED=yes|pending|failed|no|unknown`. Termux draws only while it is on screen, so
+Apply from the app normally reports `pending` until Termux is opened.
 
 The Monet backend follows [documented wallpaper support](https://github.com/Termux-Monet/termux-monet#wallpaper-support),
 [current constants](https://github.com/Termux-Monet/termux-monet/blob/master/termux-shared/src/main/java/com/termux/shared/termux/TermuxConstants.java)

@@ -29,16 +29,40 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
-VERSION="${TERMUX_BACKGROUND_VERSION:-1.1.0}"
+VERSION="${TERMUX_BACKGROUND_VERSION:-1.2.0}"
 CONFIG_DIR="${TERMUX_BACKGROUND_CONFIG_DIR:-$HOME/.termux}"
 PROP_FILE="$CONFIG_DIR/termux.properties"
 BG_FILE="$CONFIG_DIR/background.png"
 backend=legacy
+# The native renderer (Termux with the native-background patch) and Termux Monet read the same image and overlay
+# property, so both use the "monet" file layout and its marker. They differ only in what can be confirmed.
+label=legacy
+RENDERER_STATUS="$CONFIG_DIR/background/renderer-status"
+renderer_value() { sed -n "s/^$1=//p" "$RENDERER_STATUS" 2>/dev/null | head -n 1; }
+# The file outlives an app replaced in place, so it counts only for the Termux version running this command.
+native_renderer() {
+  [[ -f "$RENDERER_STATUS" && "$(renderer_value TBG_RENDERER)" == 1 ]] &&
+    [[ -n "${TERMUX_VERSION:-}" && "$(renderer_value VERSION)" == "$TERMUX_VERSION" ]]
+}
 if [[ "${1:-}" == --backend ]]; then
-  [[ $# -ge 3 && "$2" == monet ]] || { printf 'Expected --backend monet COMMAND\n' >&2; exit 2; }
-  backend=monet; shift 2
+  [[ $# -ge 3 && "$2" =~ ^(auto|native|monet)$ ]] || { printf 'Expected --backend auto|native|monet COMMAND\n' >&2; exit 2; }
+  label="$2"; backend=monet; shift 2
+  if [[ "$label" == auto ]]; then if native_renderer; then label=native; else label=monet; fi; fi
   BG_FILE="$CONFIG_DIR/background/background.jpeg"
 fi
+# What is known to be on screen. Written files are never reported as a rendered background.
+print_rendering() {
+  local image modified
+  [[ "$backend" == monet ]] || return 0
+  if ! native_renderer; then printf 'RENDERER=unconfirmed\nRENDERED=unknown\n'; return 0; fi
+  printf 'RENDERER=native\n'
+  if ! managed_background; then printf 'RENDERED=no\n'; return 0; fi
+  image=$(renderer_value IMAGE); modified="${image%%:*}"
+  if [[ "${image##*:}" != "$(wc -c < "$BG_FILE" | tr -d ' ')" || "${modified%???}" != "$(stat -c %Y "$BG_FILE")" ]]; then
+    printf 'RENDERED=pending\n'
+  elif [[ "$(renderer_value STATE)" == shown ]]; then printf 'RENDERED=yes\n'
+  else printf 'RENDERED=failed\n'; fi
+}
 managed_background() {
   if [[ "$backend" == monet ]]; then
     [[ -f "$CONFIG_DIR/.termux-background-monet" && -f "$BG_FILE" ]]
@@ -50,9 +74,13 @@ managed_background() {
 usage() {
   cat <<USAGE
 Usage:
-  termux-background [--backend monet] set --image PATH [--opacity 0..1] [--blur true|false] [--animation none|scroll]
+  termux-background [--backend auto|native|monet] set --image PATH [--opacity 0..1] [--blur true|false] [--animation none|scroll]
   termux-background set --image-stdin [options]  # bounded base64 PNG/JPEG on stdin
-  termux-background [--backend monet] remove|reset|status|probe|reload|help|version
+  termux-background [--backend auto|native|monet] remove|reset|status|probe|reload|help|version
+
+The native backend is for Termux with the native-background patch: the image shows
+as soon as Termux is opened, and status reports whether it was drawn. auto picks
+native when that Termux is running and monet otherwise; both use the same files.
 
 The monet backend uses Termux Monet wallpaper paths and a black overlay for
 opacity. Enable Background Image in Monet settings manually. Blur/scroll are
@@ -107,7 +135,7 @@ case "$command_name" in
   version|--version|-V) printf '%s\n' "$VERSION"; exit 0 ;;
   probe)
     [[ $# == 0 ]] || err "probe takes no arguments" 2
-    printf 'TBG_PROTOCOL=1\nBACKEND=%s\n' "$backend"
+    printf 'TBG_PROTOCOL=1\nBACKEND=%s\n' "$label"
     command -v termux-reload-settings >/dev/null 2>&1 || err "termux-tools missing" 3
     for dependency in file base64 head awk mktemp cp chmod mv rm wc; do
       command -v "$dependency" >/dev/null 2>&1 || err "required dependency unavailable: $dependency" 8
@@ -126,6 +154,7 @@ case "$command_name" in
     else
       printf 'BACKGROUND=NONE\n'
     fi
+    print_rendering
     exit 0 ;;
   status)
     printf 'TBG_PROTOCOL=1\n'
@@ -134,6 +163,7 @@ case "$command_name" in
     else
       printf 'No managed background configured\n'
     fi
+    print_rendering
     exit 0 ;;
   reload) reload; exit 0 ;;
   remove|reset)
@@ -187,7 +217,7 @@ valid_opacity "$opacity" || err 'opacity must be between 0 and 1' 2
 [[ "$blur" == true || "$blur" == false ]] || err 'blur must be true or false' 2
 [[ "$animation" == none || "$animation" == scroll ]] || err 'animation must be none or scroll' 2
 if [[ "$backend" == monet ]]; then
-  [[ "$blur" == false && "$animation" == none ]] || err 'Monet backend does not support blur or scroll animation' 2
+  [[ "$blur" == false && "$animation" == none ]] || err 'this backend does not support blur or scroll animation' 2
   mkdir -p "$CONFIG_DIR/background" || err 'cannot create Monet background directory' 5
 fi
 mkdir -p "$CONFIG_DIR" || err "cannot create $CONFIG_DIR" 5
@@ -209,3 +239,4 @@ atomic_properties set "$opacity" "$blur" "$animation"
 properties_committed=true
 reload
 printf 'Background set and settings reloaded\n'
+print_rendering

@@ -90,7 +90,7 @@ final class TermuxBridge {
         if (busy) return status();
         if (uncertain) { message = "Previous command timed out. Stop Termux, then use Recover; completion is unknown."; return status(); }
         try {
-            String[] args = Operation.monetArguments(op, opacity, blur, animation);
+            String[] args = Operation.autoArguments(op, opacity, blur, animation);
             if (!installed()) { finish("TERMUX_UNAVAILABLE", "Install and open Termux first."); return status(); }
             if (!serviceAvailable()) { finish("INTERFACE_UNAVAILABLE", "Use Termux 0.109 or newer with RUN_COMMAND support."); return status(); }
             if (context.checkSelfPermission(PERMISSION) != PackageManager.PERMISSION_GRANTED) {
@@ -169,12 +169,12 @@ final class TermuxBridge {
         }
         String mapped = Operation.resultCode(result.getInt("err"), result.getInt("exitCode", -999));
         if (operation.equals("PROBE") && mapped.equals("CLI_VALIDATION_FAILED")) {
-            finish("CLI_INCOMPATIBLE", "Install the CLI from this release; Monet backend and protocol 1 are required."); return;
+            finish("CLI_INCOMPATIBLE", "Install the CLI from this release; protocol 1 and the auto backend are required."); return;
         }
         String stdout = result.getString("stdout", "");
         if (operation.equals("PROBE") && mapped.equals("COMPLETED")) {
             if (!Operation.protocolSupported(stdout)) { finish("CLI_INCOMPATIBLE", "Install the CLI from this release (protocol 1 required)."); return; }
-            if (!stdout.contains("BACKEND=monet\n") || !stdout.contains("IMAGE_TRANSFER=VERIFIED\n") || !stdout.contains("RELOAD=COMPLETED\n")) {
+            if (!(stdout.contains("BACKEND=native\n") || stdout.contains("BACKEND=monet\n")) || !stdout.contains("IMAGE_TRANSFER=VERIFIED\n") || !stdout.contains("RELOAD=COMPLETED\n")) {
                 finish("CLI_INCOMPATIBLE", "CLI diagnostics incomplete; install CLI from this release."); return;
             }
             ready = true;
@@ -184,7 +184,8 @@ final class TermuxBridge {
             configuration = stdout.contains("No managed background configured") ? "No managed background" : "Managed background configured";
         if (operation.equals("APPLY") && mapped.equals("COMPLETED")) configuration = "Managed background configured";
         if (operation.equals("RESET") && mapped.equals("COMPLETED")) configuration = "No managed background";
-        finish(mapped, mapped.equals("COMPLETED") ? "CLI completed successfully. Enable Background Image in Termux Monet settings to render." :
+        finish(mapped, mapped.equals("COMPLETED") ? (operation.equals("RELOAD") ? "Termux settings reloaded." :
+                operation.equals("RESET") ? "Background removed." : Operation.renderingMessage(stdout)) :
             mapped.equals("EXECUTION_ERROR") ? "Termux rejected execution. Check allow-external-apps=true, CLI installation, and Termux notifications." :
             mapped.equals("CLI_MISSING") ? "Install the release DEB inside Termux, then run diagnostics." :
             mapped.equals("DEPENDENCY_MISSING") ? "Install file, coreutils and termux-tools inside Termux, then rerun diagnostics." :

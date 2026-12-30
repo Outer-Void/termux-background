@@ -1,5 +1,5 @@
 Package: termux-background
-Version: 1.1.0
+Version: 1.2.0
 Architecture: all
 Maintainer: Termux Background contributors
 Depends: termux-tools, file, coreutils

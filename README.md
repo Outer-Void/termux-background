@@ -2,7 +2,7 @@
 
 [![Android and Debian builds](https://github.com/Outer-Void/termux-background/actions/workflows/build.yml/badge.svg)](https://github.com/Outer-Void/termux-background/actions/workflows/build.yml)
 
-**Version 1.1.0 (`VERSION`): test/debug builds only, not released and not device-qualified.** CI is set up to
+**Version 1.2.0 (`VERSION`): test/debug builds only, not released and not device-qualified.** CI is set up to
 build test APK and DEB artifacts (Actions → latest successful build → artifact), but as of 2026-10-27 no
 Outer-Void Actions job starts (account billing lock), so build locally (below). No device has passed the
 [device checklist](docs/DEVICE_RC_CHECKLIST.md) yet. This is a standalone utility; it does not use BLUX.
@@ -11,24 +11,34 @@ Termux Background provides an Android controller and a Termux CLI. The companion
 uses Termux's supported RUN_COMMAND interface to invoke the CLI; all configuration
 writes stay inside Termux. Apply/Reset wait for command results.
 
-The companion targets **Termux Monet's documented wallpaper interface**:
-`~/.termux/background/background.jpeg` and `background-overlay-color`. Enable
-Background Image under Monet Settings → Termux → Termux Style; after Reset,
-Monet may disable that switch, so enable it again for the next Apply. Opacity
-uses a black overlay. Blur and scroll animation are unsupported by this backend
-and disabled in the companion. Upstream Termux has no wallpaper interface.
+Official Termux has no way to show an image: no property, plugin or intent reaches its drawing code. Two Termux
+builds can, and both read the same files (`~/.termux/background/background.jpeg` and the
+`background-overlay-color` property), so an image set for one works in the other:
 
-**Device qualification remains outstanding:** the Monet adapter is based on
-[its implementation](https://github.com/Termux-Monet/termux-monet/blob/master/app/src/main/java/com/termux/app/style/TermuxBackgroundManager.java)
-and [documented wallpaper support](https://github.com/Termux-Monet/termux-monet#wallpaper-support),
-but no exact device/distribution/version has passed the
-[device checklist](docs/DEVICE_RC_CHECKLIST.md). CLI completion confirms files
-and reload, not rendering.
+| Renderer | What it is | What the CLI and app can confirm |
+|---|---|---|
+| **Native** (`--backend native`) | Termux 0.118.3 with the small GPLv3 `native-background` patch, kept in its own repository (`termux-app-background`), separate from this proprietary app. The image shows while the file exists; there is no switch | `RENDERED=yes`, `pending` or `failed`, reported by Termux itself |
+| **Termux Monet** (`--backend monet`) | Optional compatibility with the [Termux Monet](https://github.com/Termux-Monet/termux-monet#wallpaper-support) fork. Enable Background Image under Settings → Termux → Termux Style; Monet may turn it off after Reset | Only that files were written: `RENDERER=unconfirmed` |
+
+`--backend auto`, which the app uses, reports native when that Termux is running and falls back to Monet. Opacity is
+a black overlay. Blur and scroll animation are unsupported by both and disabled in the app.
+
+**Not device-qualified:** neither renderer has passed the [device checklist](docs/DEVICE_RC_CHECKLIST.md).
+
+### Moving to the native build
+
+Android only updates an app in place when both builds are signed with the same key, and all Termux plugins must share
+it. Official GitHub debug builds use the public key in the Termux source, so a patched debug build made from that
+source updates them and keeps your files. F-Droid and Play builds use other keys: they must be uninstalled first,
+**which deletes everything in Termux's home and packages**. Back up before that, for example with
+`termux-setup-storage` and then `tar -zcf /sdcard/termux-backup.tar.gz -C /data/data/com.termux/files ./home ./usr`,
+and check the archive. Reinstall Termux:API and other plugins from the matching source. This app never installs,
+replaces or uninstalls Termux.
 
 ## Requirements
 
 - Android 7.0 (API 24) or later; builds target SDK 35.
-- Initialized Termux Monet retaining Termux >=0.109 the `com.termux` RUN_COMMAND API.
+- Termux with the native-background patch, or Termux Monet, opened at least once. Both keep the `com.termux` RUN_COMMAND API (Termux 0.109 or later).
 - The CLI DEB from this release and `termux-tools`, `file`, `coreutils` in Termux.
 - Companion Run commands in Termux permission and user-enabled
   `allow-external-apps=true` in `~/.termux/termux.properties`, followed by
@@ -37,7 +47,7 @@ and reload, not rendering.
 
 ## Install
 
-There is no current release of 1.1.0. Install a CI test build, or build the APK yourself (below).
+There is no current release of 1.2.0. Install a CI test build, or build the APK yourself (below).
 
 The GitHub Releases page still lists four historical builds from 2025-07-31 (`v1.0.0`, `v1.0.1`, `v1.0.3`,
 `version-1.0.0`). They predate the 2026 rebuild, are unsupported, and have open reports that the app closes when
@@ -46,14 +56,14 @@ under [Build from source](#build-from-source) (checked 2026-11-04).
 
 
 ```sh
-adb install termux-background-1.1.0-debug.apk     # CI artifact name; a local build is app/build/outputs/apk/debug/app-debug.apk
+adb install termux-background-1.2.0-debug.apk     # CI artifact name; a local build is app/build/outputs/apk/debug/app-debug.apk
 ```
 
 Install the Debian package from inside Termux:
 
 ```sh
 pkg install termux-tools file coreutils
-dpkg -i ./termux-background_1.1.0_all.deb
+dpkg -i ./termux-background_1.2.0_all.deb
 ```
 
 Open the companion, tap Authorize, grant the permission, then Re-check. Diagnostics
@@ -64,9 +74,9 @@ manual; the app never downloads or silently installs code. Select a PNG/JPEG
 ## CLI usage
 
 ```sh
-termux-background --backend monet set --image ~/Pictures/terminal.png --opacity 0.8
-termux-background --backend monet status
-termux-background --backend monet reset
+termux-background --backend auto set --image ~/Pictures/terminal.png --opacity 0.8
+termux-background --backend auto status      # RENDERER= and RENDERED= say what Termux drew
+termux-background --backend auto reset
 
 # Existing legacy CLI remains available for forks implementing its keys:
 termux-background set --image ~/Pictures/terminal.png --opacity 0.8 --blur false --animation scroll
@@ -77,7 +87,7 @@ termux-background help
 termux-background version
 ```
 
-Without `--backend monet`, the legacy `set` accepts PNG or JPEG images, opacity from 0 through 1, `true`/`false` blur, and `none`/`scroll` animation. It installs the selected image at `~/.termux/background.png`, updates only the background keys in `termux.properties`, and reloads settings. `reset` removes those managed keys and image while retaining unrelated properties. A reload failure is reported even though the files may already have been written.
+Without `--backend`, the legacy `set` accepts PNG or JPEG images, opacity from 0 through 1, `true`/`false` blur, and `none`/`scroll` animation. It installs the selected image at `~/.termux/background.png`, updates only the background keys in `termux.properties`, and reloads settings. `reset` removes those managed keys and image while retaining unrelated properties. A reload failure is reported even though the files may already have been written.
 
 Exit codes: `0` success, `1` general failure, `2` invalid arguments, `3` missing dependency, `4` file access failure, `5` configuration failure, `6` reload failure after write, `7` temporary cleanup failure, and `8` a missing engine dependency.
 The companion also uses `probe` (protocol 1) and `set --image-stdin` with bounded base64 input.

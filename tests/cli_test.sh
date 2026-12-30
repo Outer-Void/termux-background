@@ -115,3 +115,34 @@ if bash "$CLI" set --image "$TMP/second.png" 2>/dev/null; then exit 1; fi
 chmod 600 "$TMP/config/termux.properties"
 refute test -e "$TMP/config/background.png"
 printf 'Image rollback on a failed properties write passed\n'
+
+# Native renderer: the CLI reports what Termux drew, and only for the Termux version that is running.
+rm -rf "$TMP/config"; mkdir -p "$TMP/config"
+export TERMUX_VERSION='0.118.3+background1'
+bash "$CLI" --backend auto set --image "$TMP/image.png" --opacity 0.5 > "$TMP/out"
+grep -q '^RENDERER=unconfirmed$' "$TMP/out"
+status="$TMP/config/background/renderer-status"; image="$TMP/config/background/background.jpeg"
+drawn() { printf 'TBG_RENDERER=1\nVERSION=%s\nSTATE=%s\nIMAGE=%s123:%s\n' "$1" "$2" "$(stat -c %Y "$image")" "$(wc -c < "$image" | tr -d ' ')" > "$status"; }
+drawn "$TERMUX_VERSION" shown
+bash "$CLI" --backend auto status > "$TMP/out"
+grep -q '^RENDERER=native$' "$TMP/out"; grep -q '^RENDERED=yes$' "$TMP/out"
+printf 'VEJHX1RSQU5TRkVSPTE=' | bash "$CLI" --backend auto probe | grep -q '^BACKEND=native$'
+drawn "$TERMUX_VERSION" failed
+bash "$CLI" --backend native status | grep -q '^RENDERED=failed$'
+drawn "$TERMUX_VERSION" shown; printf 'x' >> "$image"
+bash "$CLI" --backend native status | grep -q '^RENDERED=pending$'
+drawn '0.118.3' shown
+bash "$CLI" --backend auto status | grep -q '^RENDERER=unconfirmed$'
+printf 'VEJHX1RSQU5TRkVSPTE=' | bash "$CLI" --backend auto probe | grep -q '^BACKEND=monet$'
+drawn "$TERMUX_VERSION" shown
+bash "$CLI" --backend native reset > /dev/null
+[[ ! -e "$image" ]]
+bash "$CLI" --backend native status | grep -q '^RENDERED=no$'
+# An image set through one backend is managed, and removed, by the other.
+bash "$CLI" --backend monet set --image "$TMP/image.png" > /dev/null
+bash "$CLI" --backend native reset > /dev/null
+[[ ! -e "$image" ]]
+if bash "$CLI" --backend other status 2>/dev/null; then exit 1; else [[ $? -eq 2 ]]; fi
+unset TERMUX_VERSION
+bash "$CLI" status | { refute grep -q RENDER; }
+printf 'Native renderer reporting tests passed\n'

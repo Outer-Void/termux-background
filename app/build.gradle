@@ -21,7 +21,7 @@ android {
         manifestPlaceholders = [appLabel: 'Termux Background']
         minSdkVersion 24
         targetSdk 35
-        versionCode 2
+        versionCode 3
         versionName System.getenv("BUILD_VERSION") ?: rootProject.file("VERSION").text.trim()
     }
     buildTypes {

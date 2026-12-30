@@ -21,12 +21,13 @@ final class Operation {
             default: throw new IllegalArgumentException("Unsupported operation");
         }
     }
-    static String[] monetArguments(String operation, String opacity, boolean blur, String animation) {
+    /** The CLI picks the renderer: native when the patched Termux is running, Termux Monet otherwise. */
+    static String[] autoArguments(String operation, String opacity, boolean blur, String animation) {
         String[] validated = arguments(operation, opacity, blur, animation);
         if ("APPLY".equals(operation) && (blur || !"none".equals(animation)))
-            throw new IllegalArgumentException("Monet does not support blur or scroll animation");
+            throw new IllegalArgumentException("This wallpaper does not support blur or scroll animation");
         String[] args = new String[validated.length + 2];
-        args[0] = "--backend"; args[1] = "monet";
+        args[0] = "--backend"; args[1] = "auto";
         System.arraycopy(validated, 0, args, 2, validated.length);
         return args;
     }
@@ -58,6 +59,16 @@ final class Operation {
     }
     static boolean protocolSupported(String stdout) {
         return stdout != null && stdout.startsWith("TBG_PROTOCOL=1\n");
+    }
+    /** What the user can expect on screen. Written files alone are never described as a shown wallpaper. */
+    static String renderingMessage(String stdout) {
+        String out = stdout == null ? "" : stdout;
+        if (!out.contains("RENDERER=native\n"))
+            return "Files written. Rendering is not confirmed: Termux needs the native-background build, or Termux Monet with Background Image enabled in its settings.";
+        if (out.contains("RENDERED=yes\n")) return "Termux is showing this background.";
+        if (out.contains("RENDERED=failed\n")) return "Termux could not read the image and shows the solid color. Choose another image.";
+        if (out.contains("RENDERED=no\n")) return "No background is set. Termux shows the solid color.";
+        return "Saved. Termux shows it the next time you open Termux; run diagnostics afterwards to confirm.";
     }
     static boolean timedOut(long elapsed) { return elapsed >= TIMEOUT_MS; }
 }

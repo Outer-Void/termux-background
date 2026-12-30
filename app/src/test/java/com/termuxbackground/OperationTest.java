@@ -42,11 +42,11 @@ public class OperationTest {
         assertEquals("UNEXPECTED_FAILURE",Operation.resultCode(-1,42));
         assertFalse(Operation.timedOut(59999)); assertTrue(Operation.timedOut(60000));
     }
-    @Test public void monetBackendIsFixedAndCapabilitiesEnforced() {
-        assertArrayEquals(new String[]{"--backend","monet","reset"}, Operation.monetArguments("RESET",null,false,null));
-        assertArrayEquals(new String[]{"--backend","monet","set","--image-stdin","--opacity","0.5","--blur","false","--animation","none"}, Operation.monetArguments("APPLY","0.5",false,"none"));
+    @Test public void autoBackendIsFixedAndCapabilitiesEnforced() {
+        assertArrayEquals(new String[]{"--backend","auto","reset"}, Operation.autoArguments("RESET",null,false,null));
+        assertArrayEquals(new String[]{"--backend","auto","set","--image-stdin","--opacity","0.5","--blur","false","--animation","none"}, Operation.autoArguments("APPLY","0.5",false,"none"));
         for (Object[] values : new Object[][]{{true,"none"},{false,"scroll"}}) {
-            try { Operation.monetArguments("APPLY","0.5",(Boolean)values[0],(String)values[1]); fail(); } catch (IllegalArgumentException expected) { }
+            try { Operation.autoArguments("APPLY","0.5",(Boolean)values[0],(String)values[1]); fail(); } catch (IllegalArgumentException expected) { }
         }
     }
     @Test public void frontendTypesAreStrict() {
@@ -59,5 +59,13 @@ public class OperationTest {
         assertTrue(Operation.protocolSupported("TBG_PROTOCOL=1\nCONFIG=WRITABLE\n"));
         assertFalse(Operation.protocolSupported("TBG_PROTOCOL=10\n"));
         assertFalse(Operation.protocolSupported(null));
+    }
+    @Test public void onlyTheRendererCanConfirmAShownBackground() {
+        assertTrue(Operation.renderingMessage("Background set and settings reloaded\n").contains("not confirmed"));
+        assertTrue(Operation.renderingMessage(null).contains("not confirmed"));
+        assertTrue(Operation.renderingMessage("RENDERER=unconfirmed\nRENDERED=unknown\n").contains("not confirmed"));
+        assertTrue(Operation.renderingMessage("RENDERER=native\nRENDERED=yes\n").contains("is showing"));
+        assertTrue(Operation.renderingMessage("RENDERER=native\nRENDERED=pending\n").contains("next time"));
+        assertTrue(Operation.renderingMessage("RENDERER=native\nRENDERED=failed\n").contains("could not read"));
     }
 }

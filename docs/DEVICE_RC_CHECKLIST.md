@@ -43,3 +43,18 @@ No device/emulator run was performed in the development environment.
 12. Check narrow display, landscape, TalkBack, large font, dark theme, keyboard
     focus and progress announcements. Check navigation/external links cannot
     open arbitrary content in the privileged WebView.
+
+## Native renderer
+
+Run these on Termux with the native-background patch; record its APK SHA-256 and `$TERMUX_VERSION`.
+
+1. Update an official GitHub debug build in place: files, packages and sessions remain. On a spare device only,
+   confirm an F-Droid build refuses the update.
+2. With no image, compare with the official build: same solid color, including after changing `colors.properties`.
+3. Set an image: it appears behind text, status says `RENDERED=yes`, and colored cells, selection and cursor are intact.
+4. Opacity 0, 0.5 and 1; portrait and landscape (centered, not stretched); split screen; keyboard open and closed.
+5. Several sessions, switching between them; `vim`, `less` and a full-screen reverse-video program.
+6. Replace the image and run `termux-reload-settings`; force-stop and reopen Termux; reboot.
+7. Reset: the solid color returns at once. A damaged image also gives the solid color, and `RENDERED=failed`.
+8. Memory (`dumpsys meminfo com.termux`) with and without an image, and scrolling speed in a long `cat`.
+9. Move the same image between Monet and native builds.
